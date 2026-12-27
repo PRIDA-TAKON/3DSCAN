@@ -1,0 +1,16 @@
+[wokwi]
+version = 1
+firmware = "firmware/ESP32_GENERIC_S3.bin"
+elf = ""
+
+[[chip]]
+name = "ld19-simulator"
+binary = "chips/ld19_simulator/ld19-simulator.chip.wasm"
+
+[net]
+enable = true
+
+# Forward พอร์ต WebSocket Server (Port 8180 บน PC -> Port 80 ของ ESP32-S3 ใน Wokwi)
+[[net.forward]]
+from = "localhost:8180"
+to = "target:80"

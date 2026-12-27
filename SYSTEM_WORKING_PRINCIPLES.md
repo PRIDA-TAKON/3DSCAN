@@ -1,27 +1,37 @@
-# 3DGS Worker & Frontend Integration Principles
+# 3DGS Worker & Cloud Integration Principles
 
-เอกสารนี้รวบรวมหลักการทำงานของระบบประมวลผล 3D Gaussian Splatting (3DGS) ระหว่าง Worker และ Frontend เพื่อใช้ในการตรวจสอบและกู้คืนระบบ (Recovery).
+เอกสารนี้รวบรวมหลักการทำงานของระบบประมวลผล 3D Gaussian Splatting (3DGS) ระหว่าง Cloud Worker (RunPod Serverless), คลังข้อมูล (Storage) และแอปพลิเคชันฝั่ง Client เพื่อใช้ในการพัฒนาระบบและกู้คืน (Recovery).
 
-## 1. ผังการทำงาน (Job Workflow)
-ระบบทำงานแบบขั้นตอนเดียวจบ (Single-step FULL Pipeline) ผ่าน RunPod Serverless เพื่อประสิทธิภาพและความประหยัด:
+## 1. ผังการทำงานบนคลาวด์ (Cloud Job Workflow)
+ระบบฮาร์ดแวร์ภาคสนามและสมาร์ทโฟนทำหน้าที่เป็น **Edge Data Collector** บันทึกข้อมูลและอัปโหลดขึ้นคลาวด์ จากนั้นระบบ Cloud Worker จะรันกระบวนการ Full Pipeline:
 
-### FULL Mode Pipeline (End-to-End)
-1.  **Input:** วิดีโอ (MP4/MOV) จาก Supabase Storage.
-2.  **SfM Phase:** `ffmpeg` สกัดเฟรมภาพ -> `Glomap`/`COLMAP` คำนวณตำแหน่งกล้อง (SfM) เก็บไว้ในเครื่องชั่วคราว.
-3.  **Training Phase:** `ns-train` (Nerfstudio) ทำการเทรนโมเดล (2000 Iterations) และแปลงผลลัพธ์ผ่าน `ns-export` ได้ไฟล์โมเดล `.ply`.
-4.  **Output:** ไฟล์ผลลัพธ์ `model.ply` ถูกอัปโหลดขึ้นไปยัง **Supabase Storage** ใน Bucket `3d-scans` โฟลเดอร์ `results/{job_id}/model.ply`.
-5.  **Status Transition:** `PENDING` -> `SFM_RUNNING` -> `TRAINING_RUNNING` -> `COMPLETED` (หรือ `FAILED`).
+### Pipeline ประมวลผลบนคลาวด์ (End-to-End Cloud Reconstruction)
+1. **Input Ingest:** 
+   - ชุดข้อมูลสแกนจากโมดูลสมาร์ทโฟน (ไฟล์ ZIP ประกอบด้วย: ภาพถ่าย RGB + ไฟล์สแกน 2D LiDAR `.bin` + เมทาดาทา IMU `pose.json`) หรือไฟล์วิดีโอ (Legacy Mode) จาก Supabase/S3 Storage
+2. **Dense Depth Phase (Depth Anything V2):** 
+   - รันโมเดล **Depth Anything V2** บน Cloud GPU เพื่อสร้าง Dense Depth Map ทุกมุมมองภาพ ช่วยให้พื้นผิวอาคารที่ไร้ลวดลาย (ผนังสีขาวเรียบ, ฝ้า, พื้น) มีข้อมูลโครงสร้าง 3 มิติที่สมบูรณ์
+3. **LiDAR-Depth Calibration Phase:**
+   - นำพิกัดเลเซอร์ระนาบตัดจริงจาก LD19 2D LiDAR มาทำ Scale & Shift Alignment ปรับสเกลความลึกของภาพให้ตรงกับระยะจริงระดับมิลลิเมตร (Metric Alignment)
+4. **SfM & Geometry Phase:** 
+   - คำนวณตำแหน่งกล้องและจุดเชื่อมโยงโครงสร้างด้วย `Glomap` / `COLMAP`
+5. **Depth-Supervised Training Phase:** 
+   - เทรนโมเดล 3D Gaussian Splatting ด้วย Nerfstudio (`ns-train splatfacto`) โดยใช้ Depth Supervision Loss บังคับให้พื้นผิวผนังและเพดานเรียบแบนและตัดปัญหาจุดลอยสะเปะสะปะ (Floaters)
+6. **Output Export:** 
+   - สกัดไฟล์ `model.ply` (Metric-scaled) อัปโหลดเข้าสู่ **Supabase Storage** ใน Bucket `3d-scans` โฟลเดอร์ `results/{job_id}/model.ply`
+7. **Status Transition:** 
+   - `PENDING` -> `DEPTH_ALIGN_RUNNING` -> `SFM_RUNNING` -> `TRAINING_RUNNING` -> `COMPLETED` (หรือ `FAILED`)
 
 ---
 
 ## 2. การควบคุมสถานะ (Supabase Enum Alignment)
-เพื่อให้ Frontend ติดตามความคืบหน้าได้แม่นยำ Worker จะส่งสถานะตาม Enum ต่อไปนี้:
+เพื่อให้ Frontend/PWA ติดตามความคืบหน้าของ Worker บนคลาวด์ได้แม่นยำ:
 
 | สถานะใน DB | ความหมาย (Message) |
 | :--- | :--- |
-| `PENDING` | รอคิว Worker รับงาน |
-| `SFM_RUNNING` | กำลังสกัดเฟรมภาพและคำนวณ SfM |
-| `TRAINING_RUNNING` | กำลังเทรนโมเดล 3DGS (2000 Iterations) |
+| `PENDING` | รอคิว Worker รับงานจาก Storage |
+| `DEPTH_ALIGN_RUNNING` | กำลังรัน Depth Anything V2 และปรับเทียบสเกลด้วย 2D LiDAR |
+| `SFM_RUNNING` | กำลังคำนวณตำแหน่งกล้องและจุดโครงข่าย SfM |
+| `TRAINING_RUNNING` | กำลังเทรนโมเดล Depth-Supervised 3DGS |
 | `COMPLETED` | งานเสร็จสมบูรณ์ (พร้อมให้ดาวน์โหลดไฟล์ .ply จาก Supabase) |
 | `FAILED` | เกิดข้อผิดพลาดในขั้นตอนใดขั้นตอนหนึ่ง |
 
@@ -46,7 +56,7 @@ cp frontend/components/JobCard.tsx.bak frontend/components/JobCard.tsx
 ---
 
 ## 4. โครงสร้างไฟล์สำคัญ
-- `takon_3d_worker.py`: สคริปต์หลักที่รันบน RunPod (Logic & S3 Integration).
+- `takon_3d_worker.py`: สคริปต์หลักที่รันบน RunPod (Logic & Supabase Storage Integration).
 - `frontend/app/api/run-worker/route.ts`: API สำหรับสั่งงาน Worker.
 - `frontend/components/JobCard.tsx`: คอมโพเนนต์แสดงสถานะและปุ่มดาวน์โหลด.
 - `scripts/run_glomap.py`: ส่วนขยายสำหรับการคำนวณ SfM แบบรวดเร็ว.

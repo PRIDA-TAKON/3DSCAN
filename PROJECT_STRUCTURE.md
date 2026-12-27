@@ -6,6 +6,10 @@
 
 | ไฟล์/โฟลเดอร์ (File/Folder) | หน้าที่ (Description) |
 | :--- | :--- |
+| **`hardware.md`** | **สถาปัตยกรรมฮาร์ดแวร์ (Alpha-A):** รายละเอียดวงจร, BOM, การเชื่อมต่อ ESP32-S3 + LD19 360° LiDAR + IMU |
+| **`hardware_alpha_b.md`** | **สถาปัตยกรรมฮาร์ดแวร์ (Alpha-B):** รายละเอียดวงจร, BOM หลักร้อย, การเชื่อมต่อ ESP32-C3 + VL53L5CX (8x8 ToF) |
+| **`wokwi_hardware_simulation_guide.md`** | **คู่มือจำลองฮาร์ดแวร์:** การจำลอง ESP32-S3, LD19 Custom Chip และ MPU6050 บน Wokwi |
+| **`DEVELOPMENT_WORKFLOW.md`** | **ขั้นตอนการพัฒนา:** วงจรการพัฒนาแบบ Data-Driven Loop (Sim -> Hardware -> Scan -> Cloud AI -> Iteration) |
 | **`takon_3d_worker.py`** | **หัวใจหลัก:** สคริปต์ที่รันบน RunPod รับหน้าที่ดึงงานจาก Supabase, ดาวน์โหลดวิดีโอ, และรัน SfM หรือ Training ตาม Mode ที่ได้รับ |
 | **`loader.py`** | **Git Sync:** ดึงโค้ดล่าสุดจาก GitHub เข้าสู่คอนเทนเนอร์ก่อนเริ่ม Worker เพื่อให้แก้ไขโค้ดได้ทันที |
 | **`Dockerfile`** | **Container Config:** ใช้ฐานจาก `nerfstudio/nerfstudio` พร้อมติดตั้ง COLMAP และเครื่องมือที่จำเป็น |

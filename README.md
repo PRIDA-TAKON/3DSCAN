@@ -1,13 +1,20 @@
-# 📸 3D Scan & Gaussian Splatting (RunPod Serverless Edition)
+# 📸 3D Spatial Scan & Gaussian Splatting (Smartphone Rig + Cloud AI)
 
-โปรเจกต์สำหรับสร้างโมเดล 3D (.ply) จากไฟล์วิดีโอ โดยใช้เทคนิค **3D Gaussian Splatting (Nerfstudio)** ประมวลผลบน **RunPod GPU (Serverless)**
+โปรเจกต์สแกนและสร้างโมเดล 3 มิติเชิงพื้นที่และอาคาร โดยใช้ **อุปกรณ์เสริมติดสมาร์ทโฟน (Smartphone Case Rig)** ร่วมกับการประมวลผลบนคลาวด์ด้วย **Depth Anything V2** และ **3D Gaussian Splatting (Nerfstudio)** บน **Cloud GPU (Serverless)**
 
-## 🚀 สถาปัตยกรรมปัจจุบัน: RunPod Serverless
-เราใช้ระบบประมวลผลแบบ Serverless เพื่อประสิทธิภาพและความประหยัดสูงสุด:
-- **Two-Step Pipeline:** แยกส่วนการคำนวณตำแหน่งกล้อง (SfM) และการเทรนโมเดล (Training)
-- **Git-Synced Worker:** ใช้ `loader.py` ดึงโค้ดล่าสุดจาก GitHub ทุกครั้งที่เริ่มงาน (แก้ไขโค้ดได้ไม่ต้องรอ Build Image)
-- **S3 Storage:** เก็บข้อมูลกลางทางและผลลัพธ์บน S3-compatible storage (RunPod S3)
-- **Auto-Scale:** จ่ายเงินตามวินาทีที่ประมวลผลจริง และรองรับการทำงานพร้อมกันหลาย Job
+### 🏷️ สายการพัฒนาฮาร์ดแวร์ (Hardware Variants):
+* **Variant Alpha-A (Active Baseline):** ชุดอุปกรณ์เสริม 2D ToF LiDAR 360° (**LDROBOT LD19**) + **ESP32-S3** + **MPU6050** (ต้นทุน ~2,500 – 3,000 บาท) ผ่านการทดสอบบนตัวจำลอง 100% พร้อมประกอบเครื่องจริง
+* **Variant Alpha-B (R&D Concept):** แนวคิดลดต้นทุนสู่หลักร้อย (~800 – 1,200 บาท) โดยใช้เซ็นเซอร์ **1D ToF LiDAR จุดเดียว (TF-Luna / VL53L1X)** เป็น Metric Scale Anchor ให้กับ Depth Anything V2 โดยไม่ต้องใช้มอเตอร์หมุน
+
+## 🚀 สถาปัตยกรรมระบบ: Edge Data Collection & Cloud-First AI
+ระบบแบ่งความรับผิดชอบอย่างชัดเจนเพื่อความคล่องตัวและประสิทธิภาพสูงสุด:
+- **Pure Edge Acquisition (ฮาร์ดแวร์เก็บข้อมูลเท่านั้น):** ชุดอุปกรณ์ (Alpha-A: ESP32-S3 + LD19 2D LiDAR) และสมาร์ทโฟน PWA ทำหน้าที่เพียงสตรีมข้อมูล LiDAR, ถ่ายภาพ RGB ความละเอียดสูง และบันทึก IMU Pose รวมเป็นไฟล์ ZIP ชุดข้อมูลสแกน (ไม่มีการรันโมเดล AI หนักๆ บนเครื่อง)
+- **Cloud AI Reconstruction (ประมวลผลบนคลาวด์ 100%):** โอนย้ายการประมวลผลทั้งหมดไปยัง RunPod Serverless GPU
+  - **Dense Depth Estimation:** ใช้โมเดล **Depth Anything V2** คาดการณ์แผนที่ความลึกหนาแน่นทุกพิกเซล เพื่ออุดจุดบอดของระนาบอาคารที่ไร้ลวดลาย (ผนังสีขาว, ฝ้า, พื้น)
+  - **Metric Scale Alignment:** ใช้ข้อมูลจุดระนาบจริงระดับมิลลิเมตรจาก LD19 2D LiDAR ปรับสเกลความลึกของภาพ ($Z_{metric}$)
+  - **Depth-Supervised 3DGS:** เทรนโมเดล 3D Gaussian Splatting ด้วย Depth Regularization ช่วยให้ผนังห้องเรียบตรง ไม่บิดเบี้ยว และตัดปัญหา Gaussians ลอยสะเปะสะปะ (Floaters)
+- **Git-Synced Worker:** ใช้ `loader.py` ดึงโค้ดประมวลผลล่าสุดจาก GitHub ทุกครั้งที่เริ่มงาน
+- **S3 & Supabase Storage:** รับส่งไฟล์ชุดข้อมูลสแกนและผลลัพธ์โมเดล 3D ผ่าน Cloud Storage
 
 ---
 
@@ -15,27 +22,30 @@
 
 | ไฟล์/โฟลเดอร์ | หน้าที่ |
 | :--- | :--- |
-| **`frontend/`** | หน้าเว็บ Next.js 16/19 สำหรับอัปโหลดวีดีโอและติดตามสถานะงานแบบ Real-time |
-| **`takon_3d_worker.py`** | **สคริปต์หลัก:** ควบคุม Logic ทั้งหมด (SfM -> Training -> Export) |
-| **`loader.py`** | **Bootstrap:** อยู่ใน Docker Image ทำหน้าที่ Sync โค้ดล่าสุดและเตรียม Environment |
-| **`Dockerfile`** | Base Image จาก `nerfstudio/nerfstudio` พร้อมติดตั้ง COLMAP/Glomap |
+| **`hardware.md`** | **สถาปัตยกรรมฮาร์ดแวร์ (Alpha-A):** รายละเอียดวงจร, BOM, การเชื่อมต่อ ESP32-S3 + LD19 360° LiDAR + IMU |
+| **`hardware_alpha_b.md`** | **สถาปัตยกรรมฮาร์ดแวร์ (Alpha-B):** รายละเอียดวงจร, BOM หลักร้อย, การเชื่อมต่อ ESP32-C3 + VL53L5CX (8x8 ToF) |
+| **`wokwi_hardware_simulation_guide.md`** | **คู่มือจำลองฮาร์ดแวร์:** การจำลอง ESP32-S3, LD19 Custom Chip และ MPU6050 บน Wokwi |
+| **`DEVELOPMENT_WORKFLOW.md`** | **ขั้นตอนการพัฒนา:** วงจรการพัฒนาแบบ Data-Driven Loop (Sim -> Hardware -> Scan -> Cloud AI -> Iteration) |
+| **`frontend/`** | หน้าเว็บ Next.js / PWA สำหรับเชื่อมต่ออุปกรณ์ บันทึกชุดข้อมูลสแกน และติดตามสถานะงาน |
+| **`takon_3d_worker.py`** | **สคริปต์หลัก:** ควบคุม Cloud Pipeline ทั้งหมด (Depth Anything V2 -> LiDAR Align -> SfM -> 3DGS) |
+| **`loader.py`** | **Bootstrap:** คอนเทนเนอร์ตัวเล็กบน RunPod ทำหน้าที่โหลด Engine และ Sync โค้ดล่าสุด |
+| **`Dockerfile`** | Base Image พร้อมสภาพแวดล้อมสำหรับประมวลผล 3D บน Cloud GPU |
 | **`scripts/`** | สคริปต์เสริมสำหรับการทดสอบและกระบวนการ SfM (`run_glomap.py`, `test_cycle.py`) |
-| **`taichi-splatting-kaggle/`** | (Legacy/Option) ไลบรารี Taichi สำหรับการเทรนแบบทางเลือก |
 
 ---
 
-## ⚙️ ขั้นตอนการทำงาน (Workflow)
+## ⚙️ ขั้นตอนการทำงาน (End-to-End Workflow)
 
-ระบบทำงานอัตโนมัติ 2 ขั้นตอนหลัก:
-
-1.  **Step 1: SFM (SfM Running)**
-    - สกัดเฟรมจากวิดีโอด้วย `ffmpeg`
-    - คำนวณตำแหน่งกล้องด้วย `Glomap` หรือ `COLMAP`
-    - อัปโหลด `processed.zip` ขึ้น S3 เพื่อเตรียมเทรน
-2.  **Step 2: Training (Training Running)**
-    - ดึงข้อมูลจาก S3 มาเทรนด้วย `ns-train splatfacto` (Nerfstudio)
-    - ส่งออกผลลัพธ์เป็นไฟล์ `.ply` ด้วย `ns-export`
-    - อัปโหลดผลลัพธ์ขึ้น S3 และสร้าง Presigned URL (7 วัน) กลับไปที่ Supabase
+1. **Step 1: Capture on Device (Edge)**
+   - ผู้ใช้งานถือสมาร์ทโฟนพร้อมอุปกรณ์เสริม LD19 เดินถ่ายภาพพื้นที่อาคาร
+   - เว็บแอป PWA บันทึกภาพถ่าย + สตรีม LiDAR .bin + ค่า IMU และอัปโหลดไฟล์ชุดข้อมูล (`scan_bundle.zip`) ขึ้น Supabase / S3
+2. **Step 2: Cloud Ingest & Dense Depth (Depth Anything V2)**
+   - Cloud Worker ดึงชุดข้อมูลสแกน และรัน Depth Anything V2 สร้าง Dense Depth Map ทุกมุมมองภาพ
+3. **Step 3: Metric Calibration**
+   - นำข้อมูลเลเซอร์ 360° จาก LD19 มาจับคู่กับระนาบกล้องเพื่อปรับสเกลความลึก ($Z_{metric}$) ให้ตรงกับขนาดจริงของสถานที่
+4. **Step 4: Depth-Supervised 3DGS Training**
+   - คำนวณตำแหน่งกล้อง (SfM) และเทรนโมเดลด้วย `ns-train splatfacto` พร้อม Depth Supervision Loss
+   - ส่งออกผลลัพธ์เป็นไฟล์ `model.ply` (Metric-scaled) พร้อม Presigned URL สำหรับดูและดาวน์โหลด
 
 ---
 

@@ -1,0 +1,16 @@
+[wokwi]
+version = 1
+firmware = "firmware/ESP32_GENERIC_C3.bin"
+elf = ""
+
+[[chip]]
+name = "vl53l5cx-simulator"
+binary = "chips/vl53l5cx_simulator/vl53l5cx-simulator.chip.wasm"
+
+[net]
+enable = true
+
+# Forward พอร์ต WebSocket Server (Port 8182 บน PC -> Port 80 ของ ESP32-C3 ใน Wokwi)
+[[net.forward]]
+from = "localhost:8182"
+to = "target:80"

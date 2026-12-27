@@ -1,34 +1,36 @@
 # 💻 คู่มือการรันระบบแบบ Local (เครื่องตัวเอง)
 
-คู่มือนี้สำหรับทดสอบการประมวลผลวิดีโอเป็นโมเดล 3DGS ด้วย Docker บนเครื่องคอมพิวเตอร์พกพาที่มีการ์ดจอ NVIDIA RTX 3050 (4GB) เป็นต้นไป
+คู่มือนี้แนะนำขั้นตอนการรันระบบประมวลผล 3D Gaussian Splatting (3DGS) บนเครื่องโลคอล เพื่อทดสอบความถูกต้องก่อนนำขึ้นคลาวด์ หรือใช้เป็นทางเลือกในการประมวลผลโดยไม่ต้องใช้ RunPod (ประหยัดค่าบริการ)
 
 ---
 
 ## 🛠️ 1. สิ่งที่ต้องเตรียม (Prerequisites)
-1. **Docker Desktop:** ตรวจสอบว่า Docker Desktop บน Windows เปิดทำงานอยู่
-2. **NVIDIA Container Toolkit:** ตรวจสอบว่าระบบรองรับ GPU Passthrough (สำหรับ Windows WSL2) โดยทดสอบด้วยคำสั่ง:
+1. **WSL 2 & Linux Distro:** (สำหรับ Windows) แนะนำ Ubuntu 22.04 LTS
+2. **NVIDIA Graphic Card:** แนะนำ RTX 3050 (VRAM 4GB) ขึ้นไปสำหรับทดสอบ และ RTX 3060/4060 (VRAM 8-12GB+) เพื่อความรวดเร็ว
+3. **NVIDIA Container Toolkit:** เพื่อให้ Docker สามารถใช้งาน GPU ของการ์ดจอได้ ทดสอบสิทธิ์ด้วยคำสั่ง:
    ```powershell
    docker run --gpus all --rm nvidia/cuda:12.1.0-base-ubuntu22.04 nvidia-smi
    ```
-   *หากแสดงข้อมูลการ์ดจอแปลว่าระบบพร้อมใช้งาน*
+   *หากแสดงข้อมูล GPU ใน Command Prompt / PowerShell แปลว่าระบบพร้อมใช้งาน*
 
 ---
 
-## 🚀 2. ขั้นตอนการรันประมวลผล (Running Pipeline)
+## 🚀 2. การรันแบบ End-to-End ผ่าน Docker (รวดเร็วที่สุด)
 
-การประมวลผลแบบโลคอลจะใช้โปรเซสแบบรันต่อกันทีเดียวจบ (End-to-End) ผ่านตู้คอนเทนเนอร์ตัวเดียว:
+เราสามารถใช้ Docker Image หลักที่รวมทุกอย่าง (Unified Image) มารันประมวลผลแบบขั้นตอนเดียวจบ (FULL Mode) บนเครื่องคอมพิวเตอร์ของเราได้ทันที:
 
-### ขั้นตอนที่ 1: เตรียมไฟล์วิดีโอ
-คัดลอกไฟล์วิดีโอที่ต้องการทำ 3DGS ไปเก็บไว้ที่โฟลเดอร์ Workspace ของเครื่อง (เช่น `video_car.mp4`)
+### ขั้นตอนที่ 1: เตรียมวิดีโออินพุต
+สร้างโฟลเดอร์สำหรับทำงานชั่วคราว เช่น `C:\workspace` หรือใช้โฟลเดอร์ของระบบเดิมที่:
+`C:\Users\takon\OneDrive\Desktop\da\38_omniruntime\workspace` จากนั้นนำไฟล์วิดีโอ (เช่น `video_car.mp4`) ไปวางไว้ในโฟลเดอร์นี้
 
-### ขั้นตอนที่ 2: รันคำสั่ง Docker เพื่อประมวลผล
-เปิด PowerShell แล้วสั่งรันคำสั่งด้านล่างนี้ โดยเปลี่ยนพาร์ทไปยังพาร์ทโฟลเดอร์ Workspace จริงของคุณ:
+### ขั้นตอนที่ 2: รันกระบวนการ SfM และ Train
+รันคำสั่งด้านล่างนี้ใน PowerShell (แทนที่พาร์ท `/workspace` ให้ชี้ไปที่โฟลเดอร์จริงของคุณ):
 
 ```powershell
-# ลบคอนเทนเนอร์ชื่อเก่าออก (ถ้ามีค้างอยู่)
+# ลบคอนเทนเนอร์ชื่อเดิมออกก่อนเพื่อป้องกันการซ้ำซ้อน
 docker rm -f nerfstudio
 
-# รันดึงวิดีโอไปสกัดเฟรม และฝึกสอน (Train) ทันที
+# รันดึงวิดีโอ -> สกัดเฟรมภาพ -> คำนวณ SfM -> เทรนโมเดล Splatting
 docker run --gpus all `
   -v "C:\Users\takon\OneDrive\Desktop\da\38_omniruntime\workspace:/workspace" `
   -p 7007:7007 `
@@ -38,30 +40,41 @@ docker run --gpus all `
   bash -c "ns-process-data video --data /workspace/video_car.mp4 --output-dir /workspace/nerf_data && ns-train splatfacto --data /workspace/nerf_data"
 ```
 
-*คำอธิบายตัวแปร:*
-* `-v "...:/workspace"`: เชื่อมต่อโฟลเดอร์เครื่องเราเข้าไปที่ระบบข้างในคอนเทนเนอร์
-* `-p 7007:7007`: เปิดพอร์ต `7007` สำหรับการดูโมเดลสดบนเว็บเบราว์เซอร์
-* `--shm-size=12gb`: จองพื้นที่ความจำเสมือนสำหรับตัวเทรนเนอร์ (สำคัญมากสำหรับ Nerfstudio)
-* `ns-process-data video ...`: คำสั่งดึงเฟรมและรัน Colmap
-* `ns-train splatfacto ...`: คำสั่งเทรนโมเดล Splatting
+*รายละเอียดคำสั่ง:*
+* `-p 7007:7007` เปิดพอร์ตหน้าเว็บสำหรับเชื่อมต่อกับ Interactive Viewer ของ Nerfstudio
+* `--shm-size=12gb` จองหน่วยความจำแชร์เสมือน ป้องกันปัญหาหน่วยความจำหมดระหว่างการเทรน
+* `ns-process-data` จะประมวลผลสกัดเฟรมภาพและใช้ Colmap วิเคราะห์กล้อง
+* `ns-train splatfacto` จะทำการฝึกฝนโมเดล 3DGS จำนวน 2000 Iterations
 
 ---
 
-## 📺 3. การแสดงผล (Viewing Results)
-เมื่อขึ้นคำแนะนำ `Use ctrl+c to quit` ในเทอร์มินัล แปลว่าการฝึกสอน (Training) 2000 Iterations เสร็จสิ้นแล้ว คุณสามารถเปิดหน้าเว็บเพื่อหมุนดูโมเดล 3D แบบเรียลไทม์ได้ที่:
+## 📺 3. การแสดงผล (Viewing & Exporting)
+
+### หมุนดูโมเดลสดแบบ Interactive
+เมื่อข้อความในเทอร์มินัลแสดงผลหน้าต่าง URL Viewer และบอกว่าระบบเทรนเสร็จแล้ว คุณสามารถเข้าลิงก์เพื่อหมุนปรับแต่งดูโมเดล 3DGS แบบ 3 มิติสดได้ที่:
 👉 **[http://localhost:7007](http://localhost:7007)**
 
----
-
-## 📤 4. การดึงไฟล์ผลลัพธ์ (.ply)
-ให้เปิด PowerShell หน้าต่างใหม่ แล้วพิมพ์คำสั่งนี้เพื่อดึงผลงานออกมาบันทึกเป็นไฟล์ `.ply` (แทนที่จะดาวน์โหลดผ่านคลาวด์):
+### การ Export ไฟล์ .ply มาใช้งาน
+เมื่อต้องการนำไฟล์ไปใช้ ให้เปิด PowerShell หน้าใหม่แล้วสั่งรันคำสั่งส่งออกข้อมูล:
 
 ```powershell
 docker exec -it nerfstudio ns-export gaussian-splat `
-  --load-config /workspace/nerf_data/outputs/nerf_data/splatfacto/2026-06-21_092040/config.yml `
+  --load-config /workspace/nerf_data/outputs/nerf_data/splatfacto/<DATE_TIME>/config.yml `
   --output-dir /workspace/export
 ```
-*(หมายเหตุ: ให้เปลี่ยนพาร์ทโฟลเดอร์วันที่ `2026-06-21_092040` ใน `config.yml` ให้ตรงกับพาร์ทล่าสุดที่เกิดขึ้นจริงในระบบของคุณ)*
+*(หมายเหตุ: ให้แก้ไขโฟลเดอร์ชื่อ `<DATE_TIME>` เป็นวันที่และเวลาจริงที่ปรากฏในเครื่องของคุณ)*
 
-ชิ้นงานที่ได้จะไปบันทึกอยู่ใต้โฟลเดอร์เครื่องของคุณ:
-📂 **`C:\Users\takon\OneDrive\Desktop\da\38_omniruntime\workspace\export`**
+ไฟล์ผลลัพธ์โมเดลแบบจุดเมฆสี `.ply` จะอยู่ในโฟลเดอร์ปลายทาง:
+📂 `C:\Users\takon\OneDrive\Desktop\da\38_omniruntime\workspace\export`
+
+---
+
+## 🛠️ 4. การรันรหัสผู้พัฒนา (Developer Debug Mode)
+สำหรับนักพัฒนาที่ต้องการดีบั๊กการทำงานของ `takon_3d_worker.py` บนเครื่องตนเองโดยเชื่อมต่อกับฐานข้อมูล Supabase และ RunPod:
+1. ติดตั้ง Python Library ที่เกี่ยวข้อง: `pip install runpod supabase boto3`
+2. สร้างไฟล์ `.env` ที่ root ของโฟลเดอร์นี้และระบุค่า `SUPABASE_URL`, `SUPABASE_KEY` และ `WORKER_MODE=FULL`
+3. รันสคริปต์หลักด้วยคำสั่ง:
+   ```powershell
+   python takon_3d_worker.py
+   ```
+   *(ตัวสคริปต์จะเริ่มทำงานแบบ Serverless Handler รอรับคำสั่งผ่านการ trigger จากระบบ)*
