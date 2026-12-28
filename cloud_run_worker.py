@@ -113,21 +113,45 @@ def main():
         d.mkdir(parents=True, exist_ok=True)
 
     try:
-        # 1. Download Video
-        update_status(job_id, "RUNNING", "Downloading video...")
-        if "drive.google.com" in video_url:
-            import gdown
-            gdown.download(video_url, str(video_path), quiet=False, fuzzy=True)
+        is_bundle = video_url.split("?")[0].lower().endswith(".zip")
+        if is_bundle:
+            bundle_zip = work_dir / "input_bundle.zip"
+            bundle_dir = work_dir / "bundle"
+            depth_dir = work_dir / "depth_rel"
+            metric_dir = work_dir / "depth_metric"
+            update_status(job_id, "RUNNING", "Downloading Shot Bundle (.zip)...")
+            if "drive.google.com" in video_url:
+                import gdown
+                gdown.download(video_url, str(bundle_zip), quiet=False, fuzzy=True)
+            else:
+                import requests
+                resp = requests.get(video_url, stream=True)
+                with open(bundle_zip, 'wb') as f:
+                    shutil.copyfileobj(resp.raw, f)
+
+            update_status(job_id, "RUNNING", "Unpacking bundle & calibrating metric depth...")
+            if not run_command(f"python scripts/step2c_metric_calibrate.py --bundle_zip {bundle_zip} --bundle_dir {bundle_dir} --images_dir {images_dir} --unpack_only"):
+                raise Exception("Shot Bundle unpack failed.")
+            if run_command(f"python scripts/step2b_depth_anything.py --images_dir {images_dir} --output_dir {depth_dir}"):
+                run_command(f"python scripts/step2c_metric_calibrate.py --bundle_dir {bundle_dir} --depth_dir {depth_dir} --output_dir {metric_dir}")
+            else:
+                print("⚠️ Depth Anything V2 skipped/failed (continuing with SfM).")
         else:
-            import requests
-            resp = requests.get(video_url, stream=True)
-            with open(video_path, 'wb') as f:
-                shutil.copyfileobj(resp.raw, f)
-            
-        # 2. Extract Frames
-        update_status(job_id, "RUNNING", "Extracting frames...")
-        if not run_command(f"python scripts/step1_extract_frames.py --input_video {video_path} --output_dir {images_dir}"):
-            raise Exception("Frame extraction failed.")
+            # 1. Download Video
+            update_status(job_id, "RUNNING", "Downloading video...")
+            if "drive.google.com" in video_url:
+                import gdown
+                gdown.download(video_url, str(video_path), quiet=False, fuzzy=True)
+            else:
+                import requests
+                resp = requests.get(video_url, stream=True)
+                with open(video_path, 'wb') as f:
+                    shutil.copyfileobj(resp.raw, f)
+                
+            # 2. Extract Frames
+            update_status(job_id, "RUNNING", "Extracting frames...")
+            if not run_command(f"python scripts/step1_extract_frames.py --input_video {video_path} --output_dir {images_dir}"):
+                raise Exception("Frame extraction failed.")
             
         # 3. SfM (Glomap / Colmap)
         update_status(job_id, "RUNNING", "Estimating camera poses (SfM)...")

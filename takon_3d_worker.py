@@ -64,13 +64,35 @@ def run_process_mode(job_id, video_url, work_dir):
     images_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"📥 Downloading video: {video_url}", flush=True)
-    resp = requests.get(video_url, stream=True, timeout=30)
-    with open(video_path, 'wb') as f:
-        for chunk in resp.iter_content(chunk_size=8192): f.write(chunk)
+    is_bundle = video_url.split("?")[0].lower().endswith(".zip")
+    if is_bundle:
+        bundle_zip = work_dir / "input_bundle.zip"
+        bundle_dir = work_dir / "bundle"
+        depth_dir = work_dir / "depth_rel"
+        metric_dir = work_dir / "depth_metric"
+        print(f"📥 Downloading Shot Bundle (.zip): {video_url}", flush=True)
+        resp = requests.get(video_url, stream=True, timeout=60)
+        with open(bundle_zip, 'wb') as f:
+            for chunk in resp.iter_content(chunk_size=8192): f.write(chunk)
 
-    print("🎞️ Extracting frames...", flush=True)
-    run_command(f"ffmpeg -i {video_path} -q:v 2 -vf \"fps=2\" -frames:v 300 {images_dir}/frame_%04d.jpg")
+        print("📦 Unpacking Shot Bundle & calibrating metric depth...", flush=True)
+        ok, err = run_command(f"python3 scripts/step2c_metric_calibrate.py --bundle_zip {bundle_zip} --bundle_dir {bundle_dir} --images_dir {images_dir} --unpack_only")
+        if not ok:
+            update_status(job_id, "SFM_FAILED", f"Bundle unpack error: {err}")
+            return {"status": "error", "message": err}
+        ok, err = run_command(f"python3 scripts/step2b_depth_anything.py --images_dir {images_dir} --output_dir {depth_dir}")
+        if ok:
+            run_command(f"python3 scripts/step2c_metric_calibrate.py --bundle_dir {bundle_dir} --depth_dir {depth_dir} --output_dir {metric_dir}")
+        else:
+            print(f"⚠️ Depth Anything V2 skipped/failed (continuing with SfM): {err}", flush=True)
+    else:
+        print(f"📥 Downloading video: {video_url}", flush=True)
+        resp = requests.get(video_url, stream=True, timeout=30)
+        with open(video_path, 'wb') as f:
+            for chunk in resp.iter_content(chunk_size=8192): f.write(chunk)
+
+        print("🎞️ Extracting frames...", flush=True)
+        run_command(f"ffmpeg -i {video_path} -q:v 2 -vf \"fps=2\" -frames:v 300 {images_dir}/frame_%04d.jpg")
     
     print("🎬 Running SfM Pipeline...", flush=True)
     success, err = run_command(f"python3 scripts/run_glomap.py --images_dir {images_dir} --output_dir {output_dir}")
