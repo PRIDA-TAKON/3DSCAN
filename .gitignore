@@ -46,6 +46,9 @@ yarn-error.log*
 !package-lock.json
 !frontend/package.json
 !frontend/package-lock.json
+!frontend/public/manifest.json
+!frontend/lib/
+!frontend/lib/*
 !.agents/environment.json
 !cloudbuild.yaml
 !supabase_schema.sql

@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { UploadZone } from '@/components/UploadZone';
 import { JobCard } from '@/components/JobCard';
-import { Activity, Database, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { Activity, Camera, Database, Sparkles } from 'lucide-react';
 
 export default function Home() {
   const [jobs, setJobs] = useState<any[]>([]);
@@ -45,6 +46,13 @@ export default function Home() {
           <p className="text-gray-400">Convert Videos to High-Precision 3D Models</p>
         </div>
         <div className="flex gap-4">
+          <Link
+            href="/capture"
+            className="glass px-4 py-2 rounded-xl flex items-center gap-2 hover:bg-sky-500/20 border border-sky-400/40 text-sky-300 transition"
+          >
+            <Camera size={18} />
+            <span className="text-sm font-medium">Alpha-B Capture</span>
+          </Link>
           <div className="glass px-4 py-2 rounded-xl flex items-center gap-2">
             <Database size={18} className="text-blue-400" />
             <span className="text-sm font-medium">Supabase Linked</span>

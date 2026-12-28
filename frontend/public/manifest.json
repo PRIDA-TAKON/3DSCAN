@@ -1,0 +1,17 @@
+{
+  "name": "3DSCAN Spatial Capture",
+  "short_name": "3DSCAN Rig",
+  "description": "Offline-first PWA capture module for Alpha-B (VL53L5CX 8x8 ToF) and Alpha-A (LD19 LiDAR).",
+  "start_url": "/capture",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#0ea5e9",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/globe.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
