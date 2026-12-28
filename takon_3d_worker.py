@@ -102,6 +102,17 @@ def run_process_mode(job_id, video_url, work_dir):
             update_status(job_id, "SFM_FAILED", f"SfM Error: {err}")
             return {"status": "error", "message": err}
 
+    calib_report = work_dir / "depth_metric" / "calibration_report.json"
+    if calib_report.exists():
+        print("📐 Applying metric scale alignment & writing 3DGS metadata...", flush=True)
+        run_command(
+            f"python3 scripts/step3b_depth_supervised_3dgs.py "
+            f"--calibration_report {calib_report} "
+            f"--transforms_in {output_dir / 'transforms.json'} "
+            f"--transforms_out {output_dir / 'transforms_metric.json'} "
+            f"--meta_out {output_dir / 'model_meta.json'}"
+        )
+
     print("📦 Packaging data...", flush=True)
     zip_path = work_dir / "processed.zip"
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
@@ -111,6 +122,8 @@ def run_process_mode(job_id, video_url, work_dir):
                 zipf.write(abs_path, os.path.relpath(abs_path, output_dir))
         for img in images_dir.glob("*.jpg"):
             zipf.write(str(img), f"images/{img.name}")
+        if calib_report.exists():
+            zipf.write(str(calib_report), "calibration_report.json")
     
     remote_path = f"temp/{job_id}/processed.zip"
     print(f"📤 Uploading processed.zip to RunPod S3: {remote_path}...", flush=True)
