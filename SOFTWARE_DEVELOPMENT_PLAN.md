@@ -190,9 +190,10 @@
 
 ---
 
-## 7. Checklist เริ่มลงมือทำทันที (Next Actions)
+## 7. Checklist สถานะการพัฒนา (Alpha-B Software Ready)
 
-- [ ] **Step 1:** สร้าง `firmware/common/ws_server.py` และทดสอบกับ `wokwi-lidar-simulation` + `wokwi-alpha-b-simulation`
-- [ ] **Step 2:** เพิ่ม CRC-8 check ใน Alpha-A และสร้าง `firmware/alpha_b/boot.py` + จัดหา/ทดสอบ `vl53l5cx.py`
-- [ ] **Step 3:** สร้าง mock WebSocket client/server และขึ้นโครงหน้า `frontend/app/capture/page.tsx`
-- [ ] **Step 4:** เขียน `scripts/step2b_depth_anything.py` และ `scripts/step2c_metric_calibrate.py` โดยทดลองกับข้อมูลจำลองจาก Wokwi ก่อนประกอบเครื่องจริง
+- [x] **Step 1:** สร้าง `firmware/common/ws_server.py` และ sync เข้า `wokwi-alpha-b-simulation` *(ทดสอบ unit + loopback ผ่านแล้ว; เหลือรันจริงใน Wokwi CLI / บอร์ดจริง)*
+- [x] **Step 2 (Alpha-B):** สร้าง `firmware/alpha_b/boot.py` และ `firmware/alpha_b/main.py` *(เหลือจัดหา/ทดสอบ `vl53l5cx.py` กับเซ็นเซอร์จริง และเพิ่ม CRC-8 ของ Alpha-A เมื่อเริ่มทำ Alpha-A)*
+- [x] **Step 3:** สร้าง `scripts/mock_alpha_b_ws.py` และหน้า Offline PWA `frontend/app/capture/page.tsx` พร้อม `RigOverlay` / `ShotQueue` / IndexedDB / ZIP export
+- [x] **Step 4:** สร้าง `scripts/step2b_depth_anything.py`, `scripts/step2c_metric_calibrate.py` (64-pt RANSAC+Huber), `scripts/step3b_depth_supervised_3dgs.py`, และ `scripts/eval_metric_error.py` พร้อมชุดทดสอบครบทั้ง 4 Phase
+- [ ] **Step 5 (Next - Hardware & GPU Field Test):** ทดสอบบน Wokwi CLI / บอร์ดจริง ESP32-C3 + VL53L5CX และรัน Depth Anything V2 + 3DGS จริงบน RunPod GPU แล้วเทียบผลกับตลับเมตรด้วย `eval_metric_error.py`
