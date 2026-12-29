@@ -1,42 +1,64 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { UploadZone } from '@/components/UploadZone';
 import { JobCard } from '@/components/JobCard';
 import Link from 'next/link';
 import { Activity, Camera, Database, Sparkles } from 'lucide-react';
 
+interface Job {
+  id: string;
+  status: string;
+  message?: string;
+  video_url?: string;
+  result_url?: string;
+  created_at?: string;
+  [key: string]: unknown;
+}
+
 export default function Home() {
-  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchJobs();
-
-    // Realtime subscription
-    const channel = supabase
-      .channel('public:jobs')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs' }, () => {
-        fetchJobs();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
-  const fetchJobs = async () => {
+  const fetchJobs = useCallback(async () => {
     const { data, error } = await supabase
       .from('jobs')
       .select('*')
       .order('created_at', { ascending: false });
 
     if (error) console.error('Error fetching jobs:', error);
-    else setJobs(data || []);
+    else setJobs((data as Job[]) || []);
     setLoading(false);
-  };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from('jobs')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (cancelled) return;
+      if (error) console.error('Error fetching jobs:', error);
+      else setJobs((data as Job[]) || []);
+      setLoading(false);
+    };
+    void loadInitial();
+
+    // Realtime subscription
+    const channel = supabase
+      .channel('public:jobs')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jobs' }, () => {
+        void fetchJobs();
+      })
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
+  }, [fetchJobs]);
 
   return (
     <main className="min-h-screen p-8 max-w-6xl mx-auto">

@@ -26,10 +26,10 @@ def zip_logic():
 def upload_to_s3(file_path):
     print("🚀 Uploading to RunPod S3 Store...")
     # ดึงค่าจาก Env (GitHub Secrets)
-    access_key = os.environ.get("S3_ACCESS_KEY")
-    secret_key = os.environ.get("S3_SECRET_KEY")
-    endpoint = os.environ.get("S3_ENDPOINT", "https://s3api-us-il-1.runpod.io")
-    bucket = os.environ.get("S3_BUCKET") or os.environ.get("RUNPOD_BUCKET_NAME")
+    access_key = (os.environ.get("S3_ACCESS_KEY") or "").strip()
+    secret_key = (os.environ.get("S3_SECRET_KEY") or "").strip()
+    endpoint = (os.environ.get("S3_ENDPOINT") or "https://s3api-us-il-1.runpod.io").strip()
+    bucket = (os.environ.get("S3_BUCKET") or os.environ.get("RUNPOD_BUCKET_NAME") or "").strip()
 
     if not access_key or not secret_key:
         print("❌ Error: S3 Credentials missing in Environment!")

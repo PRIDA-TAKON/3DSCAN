@@ -162,7 +162,7 @@ def main():
         # 4. Training (Taichi 3DGS)
         update_status(job_id, "RUNNING", "Training 3DGS model...")
         config_path = work_dir / "train_config.yaml"
-        config_content = f\"\"\"
+        config_content = f"""
 train_dataset_json_path: {str(sfm_dir / 'train.json')}
 val_dataset_json_path: {str(sfm_dir / 'val.json')}
 pointcloud_parquet_path: {str(sfm_dir / 'point_cloud.parquet')}
@@ -171,7 +171,7 @@ output_model_dir: {str(train_dir / 'models')}
 num_iterations: 30000
 densify_until_iter: 10000
 position_lr_final: 1e-6
-\"\"\"
+"""
         with open(config_path, "w") as f:
             f.write(config_content)
 
