@@ -197,3 +197,42 @@
 - [x] **Step 3:** สร้าง `scripts/mock_alpha_b_ws.py` และหน้า Offline PWA `frontend/app/capture/page.tsx` พร้อม `RigOverlay` / `ShotQueue` / IndexedDB / ZIP export
 - [x] **Step 4:** สร้าง `scripts/step2b_depth_anything.py`, `scripts/step2c_metric_calibrate.py` (64-pt RANSAC+Huber), `scripts/step3b_depth_supervised_3dgs.py`, และ `scripts/eval_metric_error.py` พร้อมชุดทดสอบครบทั้ง 4 Phase
 - [ ] **Step 5 (Next - Hardware & GPU Field Test):** ทดสอบบน Wokwi CLI / บอร์ดจริง ESP32-C3 + VL53L5CX และรัน Depth Anything V2 + 3DGS จริงบน RunPod GPU แล้วเทียบผลกับตลับเมตรด้วย `eval_metric_error.py`
+
+---
+
+## 8. แนวทางสู่โปรดักต์จริง (Post-Prototype / Production Roadmap)
+
+เมื่อผ่านเฟสต้นแบบ (ซื้อฮาร์ดแวร์ประกอบ + เก็บข้อมูลดิบจำนวนมาก + พิสูจน์ความแม่นยำกับแพลตฟอร์มได้แล้ว) แนะนำให้ยกระดับระบบตามแนวทางด้านล่างเพื่อเตรียมผลิต/จำหน่ายจริง
+
+### 8.1 เฟิร์มแวร์: ย้ายจาก MicroPython → C/C++ (ESP-IDF)
+แม้ความเร็วรับส่งข้อมูลของ **Alpha-B (~2 KB/s)** และ **Alpha-A (~18 KB/s)** จะไม่ใช่คอขวดบน MicroPython แต่สำหรับการทำเป็นโปรดักต์จริง **แนะนำให้ Port เฉพาะฝั่งเฟิร์มแวร์ไปเป็น C/C++ (ESP-IDF หรือ PlatformIO)** ด้วยเหตุผลหลักดังนี้:
+* **ไดรเวอร์ทางการของเซ็นเซอร์ (Alpha-B):** STMicroelectronics มี **VL53L5CX ULD (Ultra Lite Driver)** เป็นภาษา **C** โดยตรง โหลด firmware ~84 KB ผ่าน I2C 1MHz ได้รวดเร็วและประหยัด RAM มากกว่า MicroPython (ESP32-C3 มี RAM จำกัด ~400 KB)
+* **ความเสถียรระยะยาว:** ไม่มี Garbage Collector (GC) กระตุก และลดความเสี่ยง `MemoryError` / heap fragmentation เมื่อเปิดใช้งานต่อเนื่องหลายชั่วโมง
+* **พลังงานและเวลาบูต:** ควบคุม Deep Sleep / Light Sleep / Modem Sleep และ CPU frequency ได้ละเอียดขึ้น พร้อมทำงานไวหลังสับสวิตช์
+* **ฟีเจอร์ระดับโปรดักต์:**
+  * **OTA Firmware Update** แบบ Signed + Rollback (ป้องกันเครื่องบริกเมื่ออัปเดตผ่านมือถือ)
+  * **BLE Provisioning / Pairing** (ลดขั้นตอนการให้ผู้ใช้สลับ Wi-Fi AP เอง)
+  * **Secure Boot & Flash Encryption** (ป้องกันการคัดลอกเฟิร์มแวร์)
+  * **ลดต้นทุน BOM:** ใช้ Flash ขนาดเล็กลงได้ (เช่น 2MB แทน 4MB+)
+* **ไม่ต้องรื้อส่วนอื่น:** โปรโตคอล **16-byte binary header (`TOF8` / `SCAN`)**, โครงสร้าง **Shot Bundle JSON (v1)**, หน้า **PWA `/capture`**, และ **Cloud AI Pipeline** สามารถใช้งานต่อได้ทันทีโดยไม่ต้องแก้ไข
+
+### 8.2 แอปสมาร์ทโฟน: PWA → Native Wrapper (iOS / Android)
+* พิจารณาห่อเว็บแอปเดิมด้วย **Capacitor / Flutter / React Native** เพื่อแก้ข้อจำกัดของ iOS Safari เรื่อง HTTPS, Wi-Fi AP ที่ไม่มีอินเทอร์เน็ต, Background upload, การเข้าถึงกล้องความละเอียดสูงสุด, และ Native Bluetooth (BLE)
+
+### 8.3 ฮาร์ดแวร์และการผลิต (DVT / PVT)
+* ออกแบบ **Custom PCB** แทนการบัดกรีสายจั๊มพ์โมดูลสำเร็จรูป (รวม ESP32-C3/S3 + วงจรชาร์จ/ป้องกันแบต + LDO + Connector เซ็นเซอร์ไว้บนบอร์ดเดียว)
+* ออกแบบ **Rigid Optical Mount / Jig** ล็อกระยะ Offset ระหว่างเลนส์เซ็นเซอร์กับเลนส์กล้องมือถือ พร้อมขั้นตอน Factory Calibration รายเครื่อง (บันทึกค่า intrinsic/extrinsic ประจำ serial number)
+* ปรับเคสจาก 3D Print (PETG/ABS) → Injection Molding เมื่อปริมาณการผลิตคุ้มทุน
+
+### 8.4 Cloud Pipeline & Operations
+* แยกคิวงาน GPU (RunPod / Cloud Run GPU เมื่อโควตา NVIDIA L4 อนุมัติ) พร้อมระบบ retry, cost tracking ต่อ job, และแจ้งเตือนสถานะกลับหน้าแอป
+* จัดการ Secrets / Key Rotation และปิดการ deploy แบบผูกกับคีย์ชั่วคราว ก่อนเปิดใช้งานลูกค้าจริง
+* ใช้ข้อมูลดิบจำนวนมากที่เก็บจากเฟสต้นแบบเป็น **Regression Benchmark Suite** คู่กับ `scripts/eval_metric_error.py` ทุกครั้งที่ปรับโมเดล Depth / 3DGS เวอร์ชันใหม่
+
+### 8.5 สรุปจังหวะการตัดสินใจ (Stage Gate)
+| ระยะ | เทคโนโลยีหลัก | เป้าหมาย |
+| :--- | :--- | :--- |
+| **ปัจจุบัน (Prototype / Data Collection)** | MicroPython + Offline PWA (`/capture`) + ชุดบอร์ดสำเร็จรูป | ประกอบติด เก็บข้อมูลดิบให้ได้หลากหลายและมากพอ |
+| **Validation (Platform Tuning)** | RunPod GPU / Depth Anything V2 + 3DGS + `eval_metric_error.py` | พิสูจน์ความแม่นยำ Alpha-B เทียบเกณฑ์งานจริง (หรือเติม Alpha-A หากจำเป็น) |
+| **Production (Productization)** | **C/C++ (ESP-IDF)** + Custom PCB + Native App Wrapper + OTA/Security | เสถียร ประหยัดแบต ต้นทุนต่ำ พร้อมผลิตจำนวนมาก |
+
